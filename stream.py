@@ -15,7 +15,7 @@ STREAM_KEY = os.environ.get("YOUTUBE_STREAM_KEY")
 GROQ_KEY = os.environ.get("GROQ_API_KEY")
 
 # تجميع الروابط بدقة لضمان عدم تلفها
-RTMP_SERVER = "rtmp://" + "https://youtube.com"
+RTMP_SERVER = "rtmp://https://youtube.com"
 RTMP_URL = f"{RTMP_SERVER}/{STREAM_KEY}"
 
 NATURE_URL = "https://" + "archive.org/download/BirdsAndWindNatureSounds/Birds%20and%20Wind.mp3"
