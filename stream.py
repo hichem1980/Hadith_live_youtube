@@ -1,25 +1,150 @@
-name: Groq Hadith Live Stream
+import asyncio
+import json
+import os
+import random
+import subprocess
+import textwrap
+import urllib.request
+from PIL import Image, ImageDraw, ImageFont
+import edge_tts
+import arabic_reshaper
+from bidi.algorithm import get_display
+from groq import Groq
 
-on:
-  workflow_dispatch:
-  schedule:
-    - cron: '0 */6 * * *'
+STREAM_KEY = os.environ.get("YOUTUBE_STREAM_KEY")
+GROQ_KEY = os.environ.get("GROQ_API_KEY")
 
-jobs:
-  stream:
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
-    steps:
-      - uses: actions/checkout@v4
+# تجميع الروابط بدقة لضمان عدم تلفها
+RTMP_SERVER = "rtmp://" + "https://youtube.com"
+RTMP_URL = f"{RTMP_SERVER}/{STREAM_KEY}"
 
-      - name: Install Dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core
-          pip install edge-tts pillow arabic-reshaper python-bidi groq
+NATURE_URL = "https://" + "archive.org/download/BirdsAndWindNatureSounds/Birds%20and%20Wind.mp3"
+HADITH_API_URL = "https://" + "cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ara-bukhari.json"
 
-      - name: Start AI Live Stream
-        env:
-          YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-        run: python stream.py
+# تحميل صوت طبيعة هادئ (عصافير ورياح)
+if not os.path.exists("nature.mp3"):
+    urllib.request.urlretrieve(NATURE_URL, "nature.mp3")
+
+def fetch_and_rewrite_hadiths():
+    # 1. جلب أحاديث صحيحة من صحيح البخاري
+    req = urllib.request.urlopen(HADITH_API_URL)
+    data = json.loads(req.read().decode("utf-8"))
+    
+    # اختيار 12 حديثاً مناسباً للطول
+    short_hadiths = [h["text"] for h in data["hadiths"] if 80 < len(h["text"]) < 450]
+    selected = random.sample(short_hadiths, 12)
+    
+    # 2. إعادة صياغة الشرح والتأمل عبر Groq لإنتاج محتوى حصري 100%
+    client = Groq(api_key=GROQ_KEY)
+    prompt = f"""
+    أنت معد برامج دينية هادئة. لديك قائمة من الأحاديث النبوية الصحيحة:
+    {json.dumps(selected, ensure_ascii=False)}
+    
+    المطلوب لكل حديث:
+    1. 'hadith': احذف سلسلة الإسناد الطويلة في البداية، وابدأ باسم الصحابي ثم نص الحديث النبوي حرفياً دون تغيير أي كلمة منه، مع ضبطه بالتشكيل الكامل.
+    2. 'reflection': اكتب بأسلوبك الخاص والحصري تماماً (إعادة صياغة إبداعية ووقورة من سطرين) تأملاً إيمانياً وفائدة عملية مستنبطة من الحديث، مشكّلة بالكامل، لتكون محتوى أصلياً غير منقول.
+    
+    أعد النتيجة بصيغة JSON فقط كالتالي:
+    {{"items": [{{"hadith": "...", "reflection": "...", "source": "صحيح البخاري"}}]}}
+    """
+    
+    completion = client.chat.completions.create(
+        model="llama-3.3-70b-versatile",
+        messages=[{"role": "user", "content": prompt}],
+        response_format={"type": "json_object"},
+        temperature=0.7
+    )
+    return json.loads(completion.choices[0].message.content)["items"]
+
+def fix_arabic(text):
+    reshaped = arabic_reshaper.reshape(text)
+    return get_display(reshaped)
+
+def create_frame(hadith, reflection, source, index):
+    img = Image.new("RGB", (1280, 720), color="#FDF6E3")
+    draw = ImageDraw.Draw(img)
+    
+    # إطار إسلامي هندسي مزدوج
+    draw.rectangle([30, 30, 1250, 690], outline="#B58900", width=6)
+    draw.rectangle([45, 45, 1235, 675], outline="#268BD2", width=2)
+    
+    font_main = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf", 36)
+    font_ref = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf", 28)
+    font_sub = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf", 24)
+    
+    lines = textwrap.wrap(hadith, width=50)
+    y_text = 220 - (len(lines) * 25)
+    
+    for line in lines:
+        fixed_line = fix_arabic(line)
+        bbox = draw.textbbox((0, 0), fixed_line, font=font_main)
+        w = bbox[2] - bbox[0]
+        draw.text(((1280 - w) / 2, y_text), fixed_line, font=font_main, fill="#2C3E50")
+        y_text += 58
+        
+    # كتابة التأمل الحصري المعاد صياغته
+    y_text += 25
+    ref_lines = textwrap.wrap(reflection, width=60)
+    for r_line in ref_lines:
+        fixed_r = fix_arabic(r_line)
+        bbox_r = draw.textbbox((0, 0), fixed_r, font=font_ref)
+        w_r = bbox_r[2] - bbox_r[0]
+        draw.text(((1280 - w_r) / 2, y_text), fixed_r, font=font_ref, fill="#586E75")
+        y_text += 45
+
+    # المصدر
+    fixed_source = fix_arabic(f"({source})")
+    bbox_s = draw.textbbox((0, 0), fixed_source, font=font_sub)
+    w_s = bbox_s[2] - bbox_s[0]
+    draw.text(((1280 - w_s) / 2, y_text + 20), fixed_source, font=font_sub, fill="#B58900")
+    
+    img_path = f"frame_{index}.png"
+    img.save(img_path)
+    return img_path
+
+async def generate_voice(hadith, reflection, index):
+    # قراءة الحديث ثم وقفة هادئة ثم قراءة التأمل الحصري
+    full_speech = f"{hadith} ... ... {reflection}"
+    voice = "ar-SA-HamedNeural"
+    communicate = edge_tts.Communicate(full_speech, voice, rate="-12%", pitch="-8Hz")
+    audio_path = f"voice_{index}.mp3"
+    await communicate.save(audio_path)
+    return audio_path
+
+async def main():
+    items = fetch_and_rewrite_hadiths()
+    clip_files = []
+    
+    for i, item in enumerate(items):
+        img_path = create_frame(item["hadith"], item["reflection"], item["source"], i)
+        audio_path = await generate_voice(item["hadith"], item["reflection"], i)
+        clip_path = f"clip_{i}.mp4"
+        
+        cmd = [
+            "ffmpeg", "-y",
+            "-loop", "1", "-i", img_path,
+            "-i", audio_path,
+            "-stream_loop", "-1", "-i", "nature.mp3",
+            "-filter_complex",
+            "[0:v]zoompan=z='min(zoom+0.0005,1.08)':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1280x720[v];"
+            "[2:a]volume=0.15[bg];[1:a][bg]amix=inputs=2:duration=first[a]",
+            "-map", "[v]", "-map", "[a]",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24",
+            "-c:a", "aac", "-b:a", "128k",
+            "-shortest", clip_path
+        ]
+        subprocess.run(cmd, check=True)
+        clip_files.append(f"file '{clip_path}'")
+
+    with open("playlist.txt", "w") as f:
+        f.write("\n".join(clip_files))
+
+    stream_cmd = [
+        "ffmpeg", "-re", "-stream_loop", "-1",
+        "-f", "concat", "-safe", "0", "-i", "playlist.txt",
+        "-c", "copy", "-f", "flv", RTMP_URL
+    ]
+    subprocess.run(stream_cmd)
+
+if __name__ == "__main__":
+    asyncio.run(main())
