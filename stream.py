@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import random
+import re
 import subprocess
 import textwrap
 import time
@@ -49,53 +50,58 @@ def fetch_hadiths_data():
     raise RuntimeError("فشل تحميل ملف الأحاديث من جميع الروابط المتاحة.")
 
 def get_active_groq_model(client):
-    """جلب أفضل نموذج نصي متاح ونشط حالياً على Groq تلقائياً"""
+    """جلب أفضل نموذج نصي مستقر ومتاح حالياً على Groq"""
     try:
         models = client.models.list().data
-        # استبعاد نماذج الصوت والصور والتركيز على النماذج النصية القوية
-        excluded = ("whisper", "guard", "tts", "vision", "embed")
+        excluded = ("whisper", "guard", "tts", "vision", "embed", "safeguard", "compound")
         text_models = [m.id for m in models if not any(x in m.id.lower() for x in excluded)]
         
-        # ترتيب الأولوية لأقوى النماذج المتاحة
-        for preferred in ["openai/gpt-oss-120b", "qwen", "llama-3.3", "llama-3.1", "mixtral", "gemma"]:
+        for preferred in ["llama-3.3", "llama-3.1-8b", "openai/gpt-oss-120b", "qwen", "mixtral", "gemma"]:
             for m_id in text_models:
                 if preferred in m_id.lower():
-                    print(f"تم اختيار النموذج النشط تلقائياً: {m_id}")
+                    print(f"تم اختيار النموذج النشط: {m_id}")
                     return m_id
         if text_models:
             return text_models[0]
     except Exception as e:
-        print(f"تعذر جلب قائمة النماذج، استخدام الاحتياطي: {e}")
-    return "openai/gpt-oss-120b"
+        print(f"تعذر جلب القائمة، استخدام الاحتياطي: {e}")
+    return "llama-3.1-8b-instant"
 
 def fetch_and_rewrite_hadiths():
     data = fetch_hadiths_data()
     
-    short_hadiths = [h["text"] for h in data["hadiths"] if 80 < len(h["text"]) < 450]
-    selected = random.sample(short_hadiths, 12)
+    short_hadiths = [h["text"] for h in data["hadiths"] if 80 < len(h["text"]) < 400]
+    selected = random.sample(short_hadiths, 8)
     
     client = Groq(api_key=GROQ_KEY)
     active_model = get_active_groq_model(client)
     
     prompt = f"""
-    أنت معد برامج دينية هادئة. لديك قائمة من الأحاديث النبوية الصحيحة:
+    أنت معد برامج دينية هادئة. لديك قائمة من 8 أحاديث نبوية صحيحة:
     {json.dumps(selected, ensure_ascii=False)}
     
     المطلوب لكل حديث:
-    1. 'hadith': احذف سلسلة الإسناد الطويلة في البداية، وابدأ باسم الصحابي ثم نص الحديث النبوي حرفياً دون تغيير أي كلمة منه، مع ضبطه بالتشكيل الكامل.
-    2. 'reflection': اكتب بأسلوبك الخاص والحصري تماماً (إعادة صياغة إبداعية ووقورة من سطرين) تأملاً إيمانياً وفائدة عملية مستنبطة من الحديث، مشكّلة بالكامل، لتكون محتوى أصلياً غير منقول.
+    1. 'hadith': احذف سلسلة الإسناد الطويلة في البداية، وابدأ باسم الصحابي ثم نص الحديث النبوي حرفياً دون تغيير أي كلمة منه، مع ضبطه بالتشكيل.
+    2. 'reflection': اكتب بأسلوبك الخاص (سطرين) تأملاً إيمانياً وفائدة عملية مستنبطة من الحديث، مشكّلة.
     
-    أعد النتيجة بصيغة JSON فقط كالتالي:
+    أعد النتيجة بصيغة JSON صالحة فقط دون أي مقدمات أو شرح خارجي كالتالي:
     {{"items": [{{"hadith": "...", "reflection": "...", "source": "صحيح البخاري"}}]}}
     """
     
     completion = client.chat.completions.create(
         model=active_model,
         messages=[{"role": "user", "content": prompt}],
-        response_format={"type": "json_object"},
-        temperature=0.7
+        temperature=0.6,
+        max_tokens=4000
     )
-    return json.loads(completion.choices[0].message.content)["items"]
+    
+    raw_text = completion.choices[0].message.content or ""
+    raw_text = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.DOTALL).strip()
+    match = re.search(r"\{.*\}", raw_text, flags=re.DOTALL)
+    if not match:
+        raise ValueError(f"لم يرجع النموذج JSON صالحاً. الرد المستلم: {raw_text[:200]}")
+        
+    return json.loads(match.group(0))["items"]
 
 def fix_arabic(text):
     reshaped = arabic_reshaper.reshape(text)
