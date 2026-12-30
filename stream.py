@@ -15,15 +15,14 @@ from groq import Groq
 STREAM_KEY = os.environ.get("YOUTUBE_STREAM_KEY")
 GROQ_KEY = os.environ.get("GROQ_API_KEY")
 
-# رابط خادم البث المباشر الصحيح ليوتيوب
-RTMP_SERVER = "rtmp://https://youtube.com"
+# تجميع رابط البث ليوتيوب بطريقة تمنع تشوهه
+RTMP_SERVER = "rtmp://" + "https://youtube.com"
 RTMP_URL = f"{RTMP_SERVER}/{STREAM_KEY}"
 
-# روابط سريعة وخفيفة لصحيح البخاري (رئيسي + احتياطي)
-HADITH_URLS = [
-    "https://jsdelivr.net",
-    "https://githubusercontent.com"
-]
+# تجميع روابط الأحاديث الصحيحة كاملة دون نقص
+URL_1 = "https://" + "cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ara-bukhari.min.json"
+URL_2 = "https://" + "https://githubusercontent.com"
+HADITH_URLS = [URL_1, URL_2]
 
 def generate_ambient_sound():
     """توليد صوت خلفية هادئ محلياً لتجنب أعطال المواقع الخارجية"""
@@ -37,7 +36,7 @@ def generate_ambient_sound():
         subprocess.run(cmd, check=True)
 
 def fetch_hadiths_data():
-    """جلب الأحاديث مع التبديل التلقائي بين السيرفرات إذا تأخر أحدهما"""
+    """جلب الأحاديث مع التبديل التلقائي بين السيرفرات"""
     for url in HADITH_URLS:
         for attempt in range(3):
             try:
@@ -45,7 +44,7 @@ def fetch_hadiths_data():
                 with urllib.request.urlopen(req, timeout=60) as response:
                     return json.loads(response.read().decode("utf-8"))
             except Exception as e:
-                print(f"محاولة {attempt + 1} فشلت للرابط {url}: {e}")
+                print(f"محاولة {attempt + 1} فشلت: {e}")
                 time.sleep(5)
     raise RuntimeError("فشل تحميل ملف الأحاديث من جميع الروابط المتاحة.")
 
