@@ -4,6 +4,7 @@ import os
 import random
 import subprocess
 import textwrap
+import time
 import urllib.request
 from PIL import Image, ImageDraw, ImageFont
 import edge_tts
@@ -14,21 +15,37 @@ from groq import Groq
 STREAM_KEY = os.environ.get("YOUTUBE_STREAM_KEY")
 GROQ_KEY = os.environ.get("GROQ_API_KEY")
 
-# تجميع الروابط بدقة لضمان عدم تلفها
+# رابط خادم البث المباشر الصحيح ليوتيوب
 RTMP_SERVER = "rtmp://https://youtube.com"
 RTMP_URL = f"{RTMP_SERVER}/{STREAM_KEY}"
 
-NATURE_URL = "https://" + "archive.org/download/BirdsAndWindNatureSounds/Birds%20and%20Wind.mp3"
-HADITH_API_URL = "https://" + "cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ara-bukhari.json"
+HADITH_API_URL = "https://jsdelivr.net"
 
-# تحميل صوت طبيعة هادئ (عصافير ورياح)
-if not os.path.exists("nature.mp3"):
-    urllib.request.urlretrieve(NATURE_URL, "nature.mp3")
+def generate_ambient_sound():
+    """توليد صوت خلفية هادئ (رياح ومطر خفيف) محلياً لتجنب أخطاء المواقع الخارجية 503"""
+    if not os.path.exists("nature.mp3"):
+        cmd = [
+            "ffmpeg", "-y", "-f", "lavfi",
+            "-i", "anoisesrc=color=pink:amplitude=0.05:duration=60",
+            "-af", "lowpass=f=400,tremolo=f=0.2:d=0.4",
+            "-c:a", "libmp3lame", "-b:a", "128k", "nature.mp3"
+        ]
+        subprocess.run(cmd, check=True)
+
+def fetch_json_with_retry(url, retries=3):
+    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+    for i in range(retries):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except Exception as e:
+            if i == retries - 1:
+                raise e
+            time.sleep(5)
 
 def fetch_and_rewrite_hadiths():
     # 1. جلب أحاديث صحيحة من صحيح البخاري
-    req = urllib.request.urlopen(HADITH_API_URL)
-    data = json.loads(req.read().decode("utf-8"))
+    data = fetch_json_with_retry(HADITH_API_URL)
     
     # اختيار 12 حديثاً مناسباً للطول
     short_hadiths = [h["text"] for h in data["hadiths"] if 80 < len(h["text"]) < 450]
@@ -103,7 +120,6 @@ def create_frame(hadith, reflection, source, index):
     return img_path
 
 async def generate_voice(hadith, reflection, index):
-    # قراءة الحديث ثم وقفة هادئة ثم قراءة التأمل الحصري
     full_speech = f"{hadith} ... ... {reflection}"
     voice = "ar-SA-HamedNeural"
     communicate = edge_tts.Communicate(full_speech, voice, rate="-12%", pitch="-8Hz")
@@ -112,6 +128,7 @@ async def generate_voice(hadith, reflection, index):
     return audio_path
 
 async def main():
+    generate_ambient_sound()
     items = fetch_and_rewrite_hadiths()
     clip_files = []
     
@@ -127,9 +144,9 @@ async def main():
             "-stream_loop", "-1", "-i", "nature.mp3",
             "-filter_complex",
             "[0:v]zoompan=z='min(zoom+0.0005,1.08)':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1280x720[v];"
-            "[2:a]volume=0.15[bg];[1:a][bg]amix=inputs=2:duration=first[a]",
+            "[2:a]volume=0.25[bg];[1:a][bg]amix=inputs=2:duration=first[a]",
             "-map", "[v]", "-map", "[a]",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24", "-g", "48",
             "-c:a", "aac", "-b:a", "128k",
             "-shortest", clip_path
         ]
@@ -139,9 +156,11 @@ async def main():
     with open("playlist.txt", "w") as f:
         f.write("\n".join(clip_files))
 
+    # البث المباشر لمدة 5 ساعات و 45 دقيقة (20700 ثانية) لتجنب إغلاق GitHub Actions الإجباري عند 6 ساعات
     stream_cmd = [
         "ffmpeg", "-re", "-stream_loop", "-1",
         "-f", "concat", "-safe", "0", "-i", "playlist.txt",
+        "-t", "20700",
         "-c", "copy", "-f", "flv", RTMP_URL
     ]
     subprocess.run(stream_cmd)
