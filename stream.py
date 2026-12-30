@@ -19,10 +19,14 @@ GROQ_KEY = os.environ.get("GROQ_API_KEY")
 RTMP_SERVER = "rtmp://https://youtube.com"
 RTMP_URL = f"{RTMP_SERVER}/{STREAM_KEY}"
 
-HADITH_API_URL = "https://jsdelivr.net"
+# روابط سريعة وخفيفة لصحيح البخاري (رئيسي + احتياطي)
+HADITH_URLS = [
+    "https://jsdelivr.net",
+    "https://githubusercontent.com"
+]
 
 def generate_ambient_sound():
-    """توليد صوت خلفية هادئ (رياح ومطر خفيف) محلياً لتجنب أخطاء المواقع الخارجية 503"""
+    """توليد صوت خلفية هادئ محلياً لتجنب أعطال المواقع الخارجية"""
     if not os.path.exists("nature.mp3"):
         cmd = [
             "ffmpeg", "-y", "-f", "lavfi",
@@ -32,26 +36,25 @@ def generate_ambient_sound():
         ]
         subprocess.run(cmd, check=True)
 
-def fetch_json_with_retry(url, retries=3):
-    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-    for i in range(retries):
-        try:
-            with urllib.request.urlopen(req, timeout=30) as response:
-                return json.loads(response.read().decode("utf-8"))
-        except Exception as e:
-            if i == retries - 1:
-                raise e
-            time.sleep(5)
+def fetch_hadiths_data():
+    """جلب الأحاديث مع التبديل التلقائي بين السيرفرات إذا تأخر أحدهما"""
+    for url in HADITH_URLS:
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+                with urllib.request.urlopen(req, timeout=60) as response:
+                    return json.loads(response.read().decode("utf-8"))
+            except Exception as e:
+                print(f"محاولة {attempt + 1} فشلت للرابط {url}: {e}")
+                time.sleep(5)
+    raise RuntimeError("فشل تحميل ملف الأحاديث من جميع الروابط المتاحة.")
 
 def fetch_and_rewrite_hadiths():
-    # 1. جلب أحاديث صحيحة من صحيح البخاري
-    data = fetch_json_with_retry(HADITH_API_URL)
+    data = fetch_hadiths_data()
     
-    # اختيار 12 حديثاً مناسباً للطول
     short_hadiths = [h["text"] for h in data["hadiths"] if 80 < len(h["text"]) < 450]
     selected = random.sample(short_hadiths, 12)
     
-    # 2. إعادة صياغة الشرح والتأمل عبر Groq لإنتاج محتوى حصري 100%
     client = Groq(api_key=GROQ_KEY)
     prompt = f"""
     أنت معد برامج دينية هادئة. لديك قائمة من الأحاديث النبوية الصحيحة:
@@ -81,7 +84,6 @@ def create_frame(hadith, reflection, source, index):
     img = Image.new("RGB", (1280, 720), color="#FDF6E3")
     draw = ImageDraw.Draw(img)
     
-    # إطار إسلامي هندسي مزدوج
     draw.rectangle([30, 30, 1250, 690], outline="#B58900", width=6)
     draw.rectangle([45, 45, 1235, 675], outline="#268BD2", width=2)
     
@@ -99,7 +101,6 @@ def create_frame(hadith, reflection, source, index):
         draw.text(((1280 - w) / 2, y_text), fixed_line, font=font_main, fill="#2C3E50")
         y_text += 58
         
-    # كتابة التأمل الحصري المعاد صياغته
     y_text += 25
     ref_lines = textwrap.wrap(reflection, width=60)
     for r_line in ref_lines:
@@ -109,7 +110,6 @@ def create_frame(hadith, reflection, source, index):
         draw.text(((1280 - w_r) / 2, y_text), fixed_r, font=font_ref, fill="#586E75")
         y_text += 45
 
-    # المصدر
     fixed_source = fix_arabic(f"({source})")
     bbox_s = draw.textbbox((0, 0), fixed_source, font=font_sub)
     w_s = bbox_s[2] - bbox_s[0]
@@ -156,7 +156,6 @@ async def main():
     with open("playlist.txt", "w") as f:
         f.write("\n".join(clip_files))
 
-    # البث المباشر لمدة 5 ساعات و 45 دقيقة (20700 ثانية) لتجنب إغلاق GitHub Actions الإجباري عند 6 ساعات
     stream_cmd = [
         "ffmpeg", "-re", "-stream_loop", "-1",
         "-f", "concat", "-safe", "0", "-i", "playlist.txt",
