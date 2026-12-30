@@ -48,6 +48,26 @@ def fetch_hadiths_data():
                 time.sleep(5)
     raise RuntimeError("فشل تحميل ملف الأحاديث من جميع الروابط المتاحة.")
 
+def get_active_groq_model(client):
+    """جلب أفضل نموذج نصي متاح ونشط حالياً على Groq تلقائياً"""
+    try:
+        models = client.models.list().data
+        # استبعاد نماذج الصوت والصور والتركيز على النماذج النصية القوية
+        excluded = ("whisper", "guard", "tts", "vision", "embed")
+        text_models = [m.id for m in models if not any(x in m.id.lower() for x in excluded)]
+        
+        # ترتيب الأولوية لأقوى النماذج المتاحة
+        for preferred in ["openai/gpt-oss-120b", "qwen", "llama-3.3", "llama-3.1", "mixtral", "gemma"]:
+            for m_id in text_models:
+                if preferred in m_id.lower():
+                    print(f"تم اختيار النموذج النشط تلقائياً: {m_id}")
+                    return m_id
+        if text_models:
+            return text_models[0]
+    except Exception as e:
+        print(f"تعذر جلب قائمة النماذج، استخدام الاحتياطي: {e}")
+    return "openai/gpt-oss-120b"
+
 def fetch_and_rewrite_hadiths():
     data = fetch_hadiths_data()
     
@@ -55,6 +75,8 @@ def fetch_and_rewrite_hadiths():
     selected = random.sample(short_hadiths, 12)
     
     client = Groq(api_key=GROQ_KEY)
+    active_model = get_active_groq_model(client)
+    
     prompt = f"""
     أنت معد برامج دينية هادئة. لديك قائمة من الأحاديث النبوية الصحيحة:
     {json.dumps(selected, ensure_ascii=False)}
@@ -68,7 +90,7 @@ def fetch_and_rewrite_hadiths():
     """
     
     completion = client.chat.completions.create(
-        model="openai/gpt-oss-120b",
+        model=active_model,
         messages=[{"role": "user", "content": prompt}],
         response_format={"type": "json_object"},
         temperature=0.7
