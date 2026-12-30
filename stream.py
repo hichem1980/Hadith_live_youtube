@@ -9,24 +9,19 @@ import time
 import urllib.request
 from PIL import Image, ImageDraw, ImageFont
 import edge_tts
-import arabic_reshaper
-from bidi.algorithm import get_display
 from groq import Groq
 
 STREAM_KEY = os.environ.get("YOUTUBE_STREAM_KEY")
 GROQ_KEY = os.environ.get("GROQ_API_KEY")
 
-# بناء رابط البث ليوتيوب بدون إمكانية تشوهه أثناء النسخ
 RTMP_SERVER = "".join(["rtmp://", "a.rtmp.", "youtube", ".com/live2"])
 RTMP_URL = f"{RTMP_SERVER}/{STREAM_KEY}"
 
-# بناء روابط الأحاديث الصحيحة كاملة دون تشوه
 URL_1 = "".join(["https://", "cdn.jsdelivr", ".net/gh/fawazahmed0/hadith-api@1/editions/ara-bukhari.min.json"])
 URL_2 = "".join(["https://", "raw.githubusercontent", ".com/fawazahmed0/hadith-api/1/editions/ara-bukhari.min.json"])
 HADITH_URLS = [URL_1, URL_2]
 
 def generate_ambient_sound():
-    """توليد صوت خلفية هادئ محلياً لتجنب أعطال المواقع الخارجية"""
     if not os.path.exists("nature.mp3"):
         cmd = [
             "ffmpeg", "-y", "-f", "lavfi",
@@ -37,7 +32,6 @@ def generate_ambient_sound():
         subprocess.run(cmd, check=True)
 
 def fetch_hadiths_data():
-    """جلب الأحاديث مع التبديل التلقائي بين السيرفرات"""
     for url in HADITH_URLS:
         for attempt in range(3):
             try:
@@ -45,32 +39,28 @@ def fetch_hadiths_data():
                 with urllib.request.urlopen(req, timeout=60) as response:
                     return json.loads(response.read().decode("utf-8"))
             except Exception as e:
-                print(f"محاولة {attempt + 1} فشلت للرابط {url}: {e}")
+                print(f"محاولة {attempt + 1} فشلت: {e}")
                 time.sleep(5)
-    raise RuntimeError("فشل تحميل ملف الأحاديث من جميع الروابط المتاحة.")
+    raise RuntimeError("فشل تحميل ملف الأحاديث.")
 
 def get_active_groq_model(client):
-    """جلب أفضل نموذج نصي مستقر ومتاح حالياً على Groq"""
     try:
         models = client.models.list().data
         excluded = ("whisper", "guard", "tts", "vision", "embed", "safeguard", "compound")
         text_models = [m.id for m in models if not any(x in m.id.lower() for x in excluded)]
-        
         for preferred in ["llama-3.3", "llama-3.1-8b", "openai/gpt-oss-120b", "qwen", "mixtral", "gemma"]:
             for m_id in text_models:
                 if preferred in m_id.lower():
-                    print(f"تم اختيار النموذج النشط: {m_id}")
                     return m_id
         if text_models:
             return text_models[0]
-    except Exception as e:
-        print(f"تعذر جلب القائمة، استخدام الاحتياطي: {e}")
+    except Exception:
+        pass
     return "llama-3.1-8b-instant"
 
 def fetch_and_rewrite_hadiths():
     data = fetch_hadiths_data()
-    
-    short_hadiths = [h["text"] for h in data["hadiths"] if 80 < len(h["text"]) < 400]
+    short_hadiths = [h["text"] for h in data["hadiths"] if 80 < len(h["text"]) < 380]
     selected = random.sample(short_hadiths, 10)
     
     client = Groq(api_key=GROQ_KEY)
@@ -83,8 +73,10 @@ def fetch_and_rewrite_hadiths():
     المطلوب لكل حديث:
     - استخرج نص الحديث بدءاً من اسم الصحابي (احذف سلسلة الإسناد الطويلة) واضبطه بالتشكيل.
     - اكتب بأسلوبك الخاص (سطرين) تأملاً إيمانياً وفائدة عملية مستنبطة من الحديث، مشكّلة.
+    - اكتب عنواناً قصيراً لموضوع الحديث (3 إلى 5 كلمات) مثل: فضل الصبر، بر الوالدين، حسن الخلق.
     
     التزم بالتنسيق التالي حرفياً لكل حديث، وافصل بين كل حديث والذي يليه بالرمز === :
+    الموضوع: [عنوان الموضوع]
     الحديث: [نص الحديث هنا]
     التأمل: [نص التأمل هنا]
     ===
@@ -104,60 +96,92 @@ def fetch_and_rewrite_hadiths():
     for block in raw_text.split("==="):
         block = block.strip()
         if "الحديث:" in block and "التأمل:" in block:
-            parts = block.split("التأمل:", 1)
-            hadith_part = parts[0].replace("الحديث:", "").strip()
+            topic = "من هدي النبوة"
+            if "الموضوع:" in block:
+                t_parts = block.split("الحديث:", 1)
+                topic = t_parts[0].replace("الموضوع:", "").strip()
+                rest = t_parts[1]
+            else:
+                rest = block.split("الحديث:", 1)[1]
+                
+            parts = rest.split("التأمل:", 1)
+            hadith_part = parts[0].strip()
             reflection_part = parts[1].strip()
             if hadith_part and reflection_part:
                 items.append({
+                    "topic": topic,
                     "hadith": hadith_part,
                     "reflection": reflection_part,
                     "source": "صحيح البخاري"
                 })
                 
     if not items:
-        raise ValueError(f"فشل استخراج الأحاديث من الرد. النص المستلم: {raw_text[:200]}")
-        
+        raise ValueError("فشل استخراج الأحاديث من الرد.")
     return items
 
-    
-def fix_arabic(text):
-    reshaped = arabic_reshaper.reshape(text)
-    return get_display(reshaped)
+def draw_centered_arabic(draw, text, y, font, fill):
+    # كتابة النص العربي مباشرة دون عكس يدوي لأن Pillow يدعم العربية تلقائياً
+    bbox = draw.textbbox((0, 0), text, font=font, direction="rtl")
+    w = bbox[2] - bbox[0]
+    draw.text(((1280 - w) / 2, y), text, font=font, fill=fill, direction="rtl")
 
-def create_frame(hadith, reflection, source, index):
-    img = Image.new("RGB", (1280, 720), color="#FDF6E3")
+def create_frame(item, index):
+    # خلفية خضراء زمردية داكنة مريحة للعين
+    img = Image.new("RGB", (1280, 720), color="#0B3B2D")
     draw = ImageDraw.Draw(img)
     
-    draw.rectangle([30, 30, 1250, 690], outline="#B58900", width=6)
-    draw.rectangle([45, 45, 1235, 675], outline="#268BD2", width=2)
+    # إطار خارجي ذهبي مزدوج
+    draw.rectangle([25, 25, 1255, 695], outline="#D4AF37", width=5)
+    draw.rectangle([38, 38, 1242, 682], outline="#1E6B52", width=2)
     
-    font_main = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf", 36)
-    font_ref = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf", 28)
-    font_sub = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf", 24)
+    # شريط علوي للموضوع والمصدر
+    draw.rectangle([38, 38, 1242, 105], fill="#07281E")
+    draw.line([(38, 105), (1242, 105)], fill="#D4AF37", width=2)
     
-    lines = textwrap.wrap(hadith, width=50)
-    y_text = 220 - (len(lines) * 25)
+    # صندوق سفلي للفائدة والتأمل
+    draw.rectangle([60, 440, 1220, 610], fill="#082E23", outline="#D4AF37", width=2)
     
-    for line in lines:
-        fixed_line = fix_arabic(line)
-        bbox = draw.textbbox((0, 0), fixed_line, font=font_main)
-        w = bbox[2] - bbox[0]
-        draw.text(((1280 - w) / 2, y_text), fixed_line, font=font_main, fill="#2C3E50")
-        y_text += 58
-        
-    y_text += 25
-    ref_lines = textwrap.wrap(reflection, width=60)
-    for r_line in ref_lines:
-        fixed_r = fix_arabic(r_line)
-        bbox_r = draw.textbbox((0, 0), fixed_r, font=font_ref)
-        w_r = bbox_r[2] - bbox_r[0]
-        draw.text(((1280 - w_r) / 2, y_text), fixed_r, font=font_ref, fill="#586E75")
-        y_text += 45
+    # شريط الذكر والتسبيح في الأسفل
+    draw.rectangle([38, 625, 1242, 682], fill="#07281E")
+    draw.line([(38, 625), (1242, 625)], fill="#D4AF37", width=2)
 
-    fixed_source = fix_arabic(f"({source})")
-    bbox_s = draw.textbbox((0, 0), fixed_source, font=font_sub)
-    w_s = bbox_s[2] - bbox_s[0]
-    draw.text(((1280 - w_s) / 2, y_text + 20), fixed_source, font=font_sub, fill="#B58900")
+    font_header = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf", 28)
+    font_main = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf", 34)
+    font_ref_title = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf", 24)
+    font_ref = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf", 26)
+    font_footer = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf", 23)
+
+    # 1. كتابة العنوان العلوي
+    header_text = f"✦ {item['topic']}  |  المصدر: {item['source']} ✦"
+    draw_centered_arabic(draw, header_text, 52, font_header, "#F3D06B")
+
+    # 2. كتابة الحديث النبوي في المنتصف باللون الأبيض الناصع
+    lines = textwrap.wrap(item["hadith"], width=55)
+    y_text = 265 - (len(lines) * 28)
+    if y_text < 125:
+        y_text = 125
+        
+    for line in lines[:5]:
+        draw_centered_arabic(draw, line, y_text, font_main, "#FFFFFF")
+        y_text += 54
+
+    # 3. كتابة الفائدة والتأمل داخل الصندوق السفلي
+    draw_centered_arabic(draw, "« الفائدة الإيمانية والتأمل »", 450, font_ref_title, "#F3D06B")
+    ref_lines = textwrap.wrap(item["reflection"], width=68)
+    y_ref = 492
+    for r_line in ref_lines[:2]:
+        draw_centered_arabic(draw, r_line, y_ref, font_ref, "#E0F2EC")
+        y_ref += 44
+
+    # 4. شريط الأذكار في أسفل الشاشة
+    azkar_list = [
+        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ، سُبْحَانَ اللَّهِ الْعَظِيمِ",
+        "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
+        "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ",
+        "لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ"
+    ]
+    zikr = azkar_list[index % len(azkar_list)]
+    draw_centered_arabic(draw, f"۞  {zikr}  ۞", 636, font_footer, "#D4AF37")
     
     img_path = f"frame_{index}.png"
     img.save(img_path)
@@ -177,7 +201,7 @@ async def main():
     clip_files = []
     
     for i, item in enumerate(items):
-        img_path = create_frame(item["hadith"], item["reflection"], item["source"], i)
+        img_path = create_frame(item, i)
         audio_path = await generate_voice(item["hadith"], item["reflection"], i)
         clip_path = f"clip_{i}.mp4"
         
@@ -187,7 +211,7 @@ async def main():
             "-i", audio_path,
             "-stream_loop", "-1", "-i", "nature.mp3",
             "-filter_complex",
-            "[0:v]zoompan=z='min(zoom+0.0005,1.08)':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1280x720[v];"
+            "[0:v]zoompan=z='min(zoom+0.0004,1.06)':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1280x720[v];"
             "[2:a]volume=0.25[bg];[1:a][bg]amix=inputs=2:duration=first[a]",
             "-map", "[v]", "-map", "[a]",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24", "-g", "48",
