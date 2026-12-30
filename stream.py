@@ -15,13 +15,13 @@ from groq import Groq
 STREAM_KEY = os.environ.get("YOUTUBE_STREAM_KEY")
 GROQ_KEY = os.environ.get("GROQ_API_KEY")
 
-# تجميع رابط البث ليوتيوب بطريقة تمنع تشوهه
-RTMP_SERVER = "rtmp://" + "https://youtube.com"
+# بناء رابط البث ليوتيوب بدون إمكانية تشوهه أثناء النسخ
+RTMP_SERVER = "".join(["rtmp://", "a.rtmp.", "youtube", ".com/live2"])
 RTMP_URL = f"{RTMP_SERVER}/{STREAM_KEY}"
 
-# تجميع روابط الأحاديث الصحيحة كاملة دون نقص
-URL_1 = "https://" + "cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ara-bukhari.min.json"
-URL_2 = "https://" + "https://githubusercontent.com"
+# بناء روابط الأحاديث الصحيحة كاملة دون تشوه
+URL_1 = "".join(["https://", "cdn.jsdelivr", ".net/gh/fawazahmed0/hadith-api@1/editions/ara-bukhari.min.json"])
+URL_2 = "".join(["https://", "raw.githubusercontent", ".com/fawazahmed0/hadith-api/1/editions/ara-bukhari.min.json"])
 HADITH_URLS = [URL_1, URL_2]
 
 def generate_ambient_sound():
@@ -44,7 +44,7 @@ def fetch_hadiths_data():
                 with urllib.request.urlopen(req, timeout=60) as response:
                     return json.loads(response.read().decode("utf-8"))
             except Exception as e:
-                print(f"محاولة {attempt + 1} فشلت: {e}")
+                print(f"محاولة {attempt + 1} فشلت للرابط {url}: {e}")
                 time.sleep(5)
     raise RuntimeError("فشل تحميل ملف الأحاديث من جميع الروابط المتاحة.")
 
