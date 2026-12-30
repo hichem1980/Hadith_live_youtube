@@ -71,21 +71,23 @@ def fetch_and_rewrite_hadiths():
     data = fetch_hadiths_data()
     
     short_hadiths = [h["text"] for h in data["hadiths"] if 80 < len(h["text"]) < 400]
-    selected = random.sample(short_hadiths, 8)
+    selected = random.sample(short_hadiths, 10)
     
     client = Groq(api_key=GROQ_KEY)
     active_model = get_active_groq_model(client)
     
     prompt = f"""
-    أنت معد برامج دينية هادئة. لديك قائمة من 8 أحاديث نبوية صحيحة:
+    أنت معد برامج دينية هادئة. لديك قائمة من الأحاديث النبوية الصحيحة:
     {json.dumps(selected, ensure_ascii=False)}
     
     المطلوب لكل حديث:
-    1. 'hadith': احذف سلسلة الإسناد الطويلة في البداية، وابدأ باسم الصحابي ثم نص الحديث النبوي حرفياً دون تغيير أي كلمة منه، مع ضبطه بالتشكيل.
-    2. 'reflection': اكتب بأسلوبك الخاص (سطرين) تأملاً إيمانياً وفائدة عملية مستنبطة من الحديث، مشكّلة.
+    - استخرج نص الحديث بدءاً من اسم الصحابي (احذف سلسلة الإسناد الطويلة) واضبطه بالتشكيل.
+    - اكتب بأسلوبك الخاص (سطرين) تأملاً إيمانياً وفائدة عملية مستنبطة من الحديث، مشكّلة.
     
-    أعد النتيجة بصيغة JSON صالحة فقط دون أي مقدمات أو شرح خارجي كالتالي:
-    {{"items": [{{"hadith": "...", "reflection": "...", "source": "صحيح البخاري"}}]}}
+    التزم بالتنسيق التالي حرفياً لكل حديث، وافصل بين كل حديث والذي يليه بالرمز === :
+    الحديث: [نص الحديث هنا]
+    التأمل: [نص التأمل هنا]
+    ===
     """
     
     completion = client.chat.completions.create(
@@ -97,12 +99,27 @@ def fetch_and_rewrite_hadiths():
     
     raw_text = completion.choices[0].message.content or ""
     raw_text = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.DOTALL).strip()
-    match = re.search(r"\{.*\}", raw_text, flags=re.DOTALL)
-    if not match:
-        raise ValueError(f"لم يرجع النموذج JSON صالحاً. الرد المستلم: {raw_text[:200]}")
+    
+    items = []
+    for block in raw_text.split("==="):
+        block = block.strip()
+        if "الحديث:" in block and "التأمل:" in block:
+            parts = block.split("التأمل:", 1)
+            hadith_part = parts[0].replace("الحديث:", "").strip()
+            reflection_part = parts[1].strip()
+            if hadith_part and reflection_part:
+                items.append({
+                    "hadith": hadith_part,
+                    "reflection": reflection_part,
+                    "source": "صحيح البخاري"
+                })
+                
+    if not items:
+        raise ValueError(f"فشل استخراج الأحاديث من الرد. النص المستلم: {raw_text[:200]}")
         
-    return json.loads(match.group(0))["items"]
+    return items
 
+    
 def fix_arabic(text):
     reshaped = arabic_reshaper.reshape(text)
     return get_display(reshaped)
