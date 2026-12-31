@@ -18,104 +18,77 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-noto libraqm-dev
           pip install pillow edge-tts groq
-      - name: Build and Run
+      - name: Run Live Gallery Stream
         env:
           YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
-          python -c '
-          import urllib.request, json, os, random, re, subprocess, textwrap, time, math, datetime, asyncio
-          from PIL import Image, ImageDraw, ImageFont
-          import edge_tts
-          from groq import Groq
-
-          STREAM_KEY = os.environ.get("YOUTUBE_STREAM_KEY")
-          GROQ_KEY = os.environ.get("GROQ_API_KEY")
-          RTMP_URL = "".join(("rtmp://", "a.rtmp.", "youtube", ".com/live2/", str(STREAM_KEY)))
-          HADITH_URLS = ("".join(("https://", "cdn.jsdelivr", ".net/gh/fawazahmed0/hadith-api@1/editions/ara-bukhari.min.json")), "".join(("https://", "raw.githubusercontent", ".com/fawazahmed0/hadith-api/1/editions/ara-bukhari.min.json")))
-          CITIES = ({"name": "الجزائر العاصمة", "city": "Algiers", "country": "Algeria", "method": 3}, {"name": "مكة المكرمة", "city": "Makkah", "country": "Saudi Arabia", "method": 4}, {"name": "القاهرة", "city": "Cairo", "country": "Egypt", "method": 5}, {"name": "الرياض", "city": "Riyadh", "country": "Saudi Arabia", "method": 4}, {"name": "القدس الشريف", "city": "Jerusalem", "country": "Palestine", "method": 3})
-          CATEGORIES = ("Category:Al-Masjid_an-Nabawi", "Category:Masjid_al-Haram", "Category:Al-Aqsa_Mosque", "Category:Djamaa_el_Djazaïr", "Category:Al-Azhar_Mosque", "Category:Mosque-Cathedral_of_Córdoba", "Category:Islamic_geometric_patterns", "Category:Islamic_architecture")
-          BACKUP = ({"type": "حديث شريف", "title": "الإخلاص أساس القبول", "body": "عَنْ عُمَرَ بْنِ الْخَطَّابِ رَضِيَ اللَّهُ عَنْهُ قَالَ: سَمِعْتُ رَسُولَ اللَّهِ ﷺ يَقُولُ: إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى.", "benefit": "النية الصالحة تحول العادات اليومية إلى عبادات يثاب عليها المسلم، فاجعل قصدك في كل عمل وجه الله تعالى."}, {"type": "حديث شريف", "title": "أحب الأعمال إلى الله", "body": "عَنْ عَائِشَةَ رَضِيَ اللَّهُ عَنْهَا أَنَّ النَّبِيَّ ﷺ قَالَ: أَحَبُّ الأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ.", "benefit": "الاستمرار على ورد يومي يسير من القرآن والذكر والصدقة خير وأعظم بركة من الانقطاع بعد جهد كبير."}, {"type": "حديث شريف", "title": "فضل الذكر والطمأنينة", "body": "عَنْ أَبِي هُرَيْرَةَ رَضِيَ اللَّهُ عَنْهُ قَالَ: قَالَ النَّبِيُّ ﷺ: كَلِمَتَانِ خَفِيفَتَانِ عَلَى اللِّسَانِ، ثَقِيلَتَانِ فِي الْمِيزَانِ، حَبِيبَتَانِ إِلَى الرَّحْمَنِ: سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ.", "benefit": "اغتنم أوقات فراغك وانتظارك بترديد هذه الكلمات اليسيرة التي تملأ ميزان حسناتك وتشرح صدرك."})
-
-          def get_gallery():
-              saved = []
-              for cat in random.sample(CATEGORIES, len(CATEGORIES)):
-                  if len(saved) >= 8: break
-                  try:
-                      api = "".join(("https://", "commons.wikimedia", ".org/w/api.php?action=query&generator=categorymembers&gcmtitle=", urllib.request.quote(cat), "&gcmtype=file&gcmlimit=25&prop=imageinfo&iiprop=url|size&iiurlwidth=1280&format=json"))
-                      pages = json.loads(urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "IslamicTV/1.0"}), timeout=20).read().decode()).get("query", {}).get("pages", {})
-                      plist = list(pages.values())
-                      random.shuffle(plist)
-                      for p in plist:
-                          if len(saved) >= 8: break
-                          ii = next(iter(p.get("imageinfo", ())), {})
-                          if ii.get("width", 0) >= 1000 and ii.get("width", 0) > ii.get("height", 0) and ii.get("thumburl", "").lower().endswith((".jpg", ".jpeg", ".png")):
-                              fn = f"bg_{len(saved)}.jpg"
-                              urllib.request.urlretrieve(ii["thumburl"], fn)
-                              Image.open(fn).convert("RGB").resize((1280, 720)).save(fn, quality=90)
-                              saved.append(fn)
-                  except Exception: continue
-              if not saved:
-                  Image.new("RGB", (1280, 720), "#093326").save("bg_0.jpg")
-                  saved.append("bg_0.jpg")
-              return saved
-
+          python3 -c 'import urllib.request,json,os,random,re,subprocess,textwrap,time,math,datetime,asyncio;from PIL import Image,ImageDraw,ImageFont;import edge_tts;from groq import Groq;exec("""
+          SK=os.environ.get("YOUTUBE_STREAM_KEY");GK=os.environ.get("GROQ_API_KEY");RTMP="rtmp://https://youtube.com"+str(SK)
+          HURLS=("https://jsdelivr.net","https://githubusercontent.com")
+          CITIES=({"n":"الجزائر العاصمة","c":"Algiers","co":"Algeria","m":3},{"n":"مكة المكرمة","c":"Makkah","co":"Saudi Arabia","m":4},{"n":"القاهرة","c":"Cairo","co":"Egypt","m":5},{"n":"الرياض","c":"Riyadh","co":"Saudi Arabia","m":4},{"n":"القدس الشريف","c":"Jerusalem","co":"Palestine","m":3})
+          CATS=("Category:Al-Masjid_an-Nabawi","Category:Masjid_al-Haram","Category:Al-Aqsa_Mosque","Category:Djamaa_el_Djazaïr","Category:Al-Azhar_Mosque","Category:Islamic_geometric_patterns")
+          BKP=({"t":"حديث شريف","ti":"الإخلاص أساس القبول","b":"عَنْ عُمَرَ بْنِ الْخَطَّابِ رَضِيَ اللَّهُ عَنْهُ قَالَ: سَمِعْتُ رَسُولَ اللَّهِ ﷺ يَقُولُ: إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى.","ben":"النية الصالحة تحول العادات اليومية إلى عبادات يثاب عليها المسلم، فاجعل قصدك في كل عمل وجه الله تعالى."},{"t":"حديث شريف","ti":"أحب الأعمال إلى الله","b":"عَنْ عَائِشَةَ رَضِيَ اللَّهُ عَنْهَا أَنَّ النَّبِيَّ ﷺ قَالَ: أَحَبُّ الأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ.","ben":"الاستمرار على ورد يومي يسير من القرآن والذكر والصدقة خير وأعظم بركة من الانقطاع بعد جهد كبير."},{"t":"حديث شريف","ti":"فضل الذكر والطمأنينة","b":"عَنْ أَبِي هُرَيْرَةَ رَضِيَ اللَّهُ عَنْهُ قَالَ: قَالَ النَّبِيُّ ﷺ: كَلِمَتَانِ خَفِيفَتَانِ عَلَى اللِّسَانِ، ثَقِيلَتَانِ فِي الْمِيزَانِ، حَبِيبَتَانِ إِلَى الرَّحْمَنِ: سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ.","ben":"اغتنم أوقات فراغك وانتظارك بترديد هذه الكلمات اليسيرة التي تملأ ميزان حسناتك وتشرح صدرك."})
+          def get_gal():
+           sv=[]
+           for cat in random.sample(CATS,len(CATS)):
+            if len(sv)>=8:break
+            try:
+             api="https://wikimedia.org"+urllib.request.quote(cat)+"&gcmtype=file&gcmlimit=25&prop=imageinfo&iiprop=url|size&iiurlwidth=1280&format=json"
+             pgs=json.loads(urllib.request.urlopen(urllib.request.Request(api,headers={"User-Agent":"IslamicTV/1.0"}),timeout=20).read().decode()).get("query",{}).get("pages",{})
+             pl=list(pgs.values());random.shuffle(pl)
+             for p in pl:
+              if len(sv)>=8:break
+              ii=next(iter(p.get("imageinfo",())),{})
+              if ii.get("width",0)>=1000 and ii.get("width",0)>ii.get("height",0) and ii.get("thumburl","").lower().endswith((".jpg",".jpeg",".png")):
+               fn=f"bg_{len(sv)}.jpg";urllib.request.urlretrieve(ii["thumburl"],fn);Image.open(fn).convert("RGB").resize((1280,720)).save(fn,quality=90);sv.append(fn)
+            except Exception:continue
+           if not sv:Image.new("RGB",(1280,720),"#093326").save("bg_0.jpg");sv.append("bg_0.jpg")
+           return sv
           def get_ctx():
-              now = datetime.datetime.utcnow() + datetime.timedelta(hours=1)
-              tp = "أذكار الصباح" if 4 <= now.hour < 12 else ("أذكار المساء" if 12 <= now.hour < 18 else "أذكار الليل")
-              pd, hd, hm, hday = [], "", 0, 0
-              for c in CITIES:
-                  try:
-                      u = "".join(("http://", "api.aladhan", ".com/v1/timingsByCity?city=", urllib.request.quote(c["city"]), "&country=", urllib.request.quote(c["country"]), "&method=", str(c["method"])))
-                      res = json.loads(urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=15).read().decode()).get("data", {})
-                      t, h = res.get("timings", {}), res.get("date", {}).get("hijri", {})
-                      if not hd and h:
-                          hd = f"{h.get(\"weekday\", {}).get(\"ar\", \"\")} {h.get(\"day\", \"\")} {h.get(\"month\", {}).get(\"ar\", \"\")} {h.get(\"year\", \"\")} هـ"
-                          hm, hday = int(h.get("month", {}).get("number", 0)), int(h.get("day", 0))
-                      pd.append({"city": c["name"], "Fajr": t.get("Fajr", "--:--"), "Dhuhr": t.get("Dhuhr", "--:--"), "Asr": t.get("Asr", "--:--"), "Maghrib": t.get("Maghrib", "--:--"), "Isha": t.get("Isha", "--:--")})
-                  except Exception:
-                      pd.append({"city": c["name"], "Fajr": "--:--", "Dhuhr": "--:--", "Asr": "--:--", "Maghrib": "--:--", "Isha": "--:--"})
-              st = "🌙 نفحات رمضانية 🌙" if hm == 9 else ("🕌 جمعة مباركة | الصلاة على النبي ﷺ 🕌" if now.weekday() == 4 else "بث مباشر: من هدي النبوة والسيرة العطرة")
-              return {"hd": hd or "قناة الهدي النبوي", "st": st, "tp": tp, "prayers": pd}
-
-          def get_items():
-              try:
-                  data = None
-                  for u in HADITH_URLS:
-                      try:
-                          data = json.loads(urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=40).read().decode())
-                          break
-                      except Exception: continue
-                  if not data: return BACKUP
-                  sel = random.sample([h["text"] for h in data.get("hadiths", []) if 80 < len(h.get("text", "")) < 360], 6)
-                  cl = Groq(api_key=GROQ_KEY)
-                  mods = [m.id for m in cl.models.list().data if not any(x in m.id.lower() for x in ("whisper", "guard", "tts", "vision", "embed", "safeguard"))]
-                  mid = next((m for p in ("llama-3.3", "llama-3.1-8b", "openai/gpt-oss-120b", "qwen") for m in mods if p in m.lower()), mods[0] if mods else "llama-3.1-8b-instant")
-                  pr = f"لديك 6 أحاديث: {json.dumps(sel, ensure_ascii=False)}\nاكتب لكل حديث: العنوان (4 كلمات)، المتن (من اسم الصحابي بالتشكيل)، الفائدة (سطرين بالتشكيل). افصل بـ === بالتنسيق:\nالعنوان: ...\nالمتن: ...\nالفائدة: ...\n==="
-                  res = re.sub(r"<think>.*?</think>", "", cl.chat.completions.create(model=mid, messages=[{"role": "user", "content": pr}], temperature=0.6, max_tokens=3500).choices[0].message.content or "", flags=re.DOTALL)
-                  out = []
-                  for b in res.split("==="):
-                      if "المتن:" in b and "الفائدة:" in b:
-                          t = b.split("العنوان:", 1)[1].split("\n")[0].strip() if "العنوان:" in b else "من هدي النبوة"
-                          bd = b.split("المتن:", 1)[1].split("الفائدة:", 1)[0].strip()
-                          bn = b.split("الفائدة:", 1)[1].strip()
-                          if bd and bn: out.append({"type": "حديث شريف", "title": t, "body": bd, "benefit": bn})
-                  if len(out) >= 3: return out
-              except Exception: pass
-              return BACKUP
-
-          def rtl(d, txt, xc, y, f, c):
-              x0, y0, x1, y1 = d.textbbox((0, 0), txt, font=f, direction="rtl")
-              d.text((xc - (x1 - x0) / 2, y), txt, font=f, fill=c, direction="rtl")
-
+           now=datetime.datetime.utcnow()+datetime.timedelta(hours=1);tp="أذكار الصباح" if 4<=now.hour<12 else("أذكار المساء" if 12<=now.hour<18 else "أذكار الليل");pd,hd,hm,hday=[],"",0,0
+           for c in CITIES:
+            try:
+             u="http://aladhan.com"+urllib.request.quote(c["c"])+"&country="+urllib.request.quote(c["co"])+"&method="+str(c["m"])
+             res=json.loads(urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"Mozilla/5.0"}),timeout=15).read().decode()).get("data",{})
+             t,h=res.get("timings",{}),res.get("date",{}).get("hijri",{})
+             if not hd and h:hd=f"{h.get(chr(119)+chr(101)+chr(101)+chr(107)+chr(100)+chr(97)+chr(121),{}).get(chr(97)+chr(114),chr(32))} {h.get(chr(100)+chr(97)+chr(121),chr(32))} {h.get(chr(109)+chr(111)+chr(110)+chr(116)+chr(104),{}).get(chr(97)+chr(114),chr(32))} {h.get(chr(121)+chr(101)+chr(97)+chr(114),chr(32))} هـ";hm,hday=int(h.get("month",{}).get("number",0)),int(h.get("day",0))
+             pd.append({"city":c["n"],"Fajr":t.get("Fajr","--:--"),"Dhuhr":t.get("Dhuhr","--:--"),"Asr":t.get("Asr","--:--"),"Maghrib":t.get("Maghrib","--:--"),"Isha":t.get("Isha","--:--")})
+            except Exception:pd.append({"city":c["n"],"Fajr":"--:--","Dhuhr":"--:--","Asr":"--:--","Maghrib":"--:--","Isha":"--:--"})
+           st="🌙 نفحات رمضانية 🌙" if hm==9 else("🕌 جمعة مباركة | الصلاة على النبي ﷺ 🕌" if now.weekday()==4 else "بث مباشر: من هدي النبوة والسيرة العطرة")
+           return {"hd":hd or "قناة الهدي النبوي","st":st,"tp":tp,"prayers":pd}
+          def get_it():
+           try:
+            data=None
+            for u in HURLS:
+             try:data=json.loads(urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"Mozilla/5.0"}),timeout=40).read().decode());break
+             except Exception:continue
+            if not data:return BKP
+            sel=random.sample([h["text"] for h in data.get("hadiths",[]) if 80<len(h.get("text",""))<360],6);cl=Groq(api_key=GK)
+            mods=[m.id for m in cl.models.list().data if not any(x in m.id.lower() for x in("whisper","guard","tts","vision","embed","safeguard"))]
+            mid=next((m for p in("llama-3.3","llama-3.1-8b","openai/gpt-oss-120b","qwen")for m in mods if p in m.lower()),mods[0] if mods else "llama-3.1-8b-instant")
+            pr=f"لديك 6 أحاديث: {json.dumps(sel,ensure_ascii=False)}\\nاكتب لكل حديث: العنوان (4 كلمات)، المتن (من اسم الصحابي بالتشكيل)، الفائدة (سطرين بالتشكيل). افصل بـ === بالتنسيق:\\nالعنوان: ...\\nالمتن: ...\\nالفائدة: ...\\n==="
+            res=re.sub(r"<think>.*?</think>","",cl.chat.completions.create(model=mid,messages=[{"role":"user","content":pr}],temperature=0.6,max_tokens=3500).choices[0].message.content or "",flags=re.DOTALL);out=[]
+            for b in res.split("==="):
+             if "المتن:" in b and "الفائدة:" in b:
+              t=b.split("العنوان:",1)[1].split("\\n")[0].strip() if "العنوان:" in b else "من هدي النبوة";bd=b.split("المتن:",1)[1].split("الفائدة:",1)[0].strip();bn=b.split("الفائدة:",1)[1].strip()
+              if bd and bn:out.append({"t":"حديث شريف","ti":t,"b":bd,"ben":bn})
+            if len(out)>=3:return out
+           except Exception:pass
+           return BKP
+          def rtl(d,txt,xc,y,f,c):
+           x0,y0,x1,y1=d.textbbox((0,0),txt,font=f,direction="rtl");d.text((xc-(x1-x0)/2,y),txt,font=f,fill=c,direction="rtl")
           async def run():
-              subprocess.run(("ffmpeg", "-y", "-f", "lavfi", "-i", "anoisesrc=color=pink:amplitude=0.04:duration=60", "-af", "lowpass=f=380,tremolo=f=0.2:d=0.4", "-c:a", "libmp3lame", "-b:a", "128k", "nature.mp3"), check=True)
-              s_img = Image.new("RGBA", (150, 150), (0, 0, 0, 0))
-              ImageDraw.Draw(s_img).polygon([(75 + (46 if i % 2 == 0 else 20) * math.cos(math.radians(i * 22.5)), 75 + (46 if i % 2 == 0 else 20) * math.sin(math.radians(i * 22.5))) for i in range(16)], fill=(212, 175, 55, 210), outline=(255, 235, 150, 255))
-              s_img.save("star.png")
-              gal, ctx, items, clips = get_gallery(), get_ctx(), get_items(), []
-              ft = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf", 22)
-              fm = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf", 30)
-              fr = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf", 24)
-              tk = f"  ۞  سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ، سُبْحَانَ اللَّهِ الْعَظِيمِ  ۞  اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ  ۞  {ctx[\"st\"]}  ۞  "
-              tw = int(ImageDraw.Draw(Image.new("RGBA", (10, 10))).textbbox((0, 0), tk, font=ft, direction="rtl")[2]) + 200
+           subprocess.run(("ffmpeg","-y","-f","lavfi","-i","anoisesrc=color=pink:amplitude=0.04:duration=60","-af","lowpass=f=380,tremolo=f=0.2:d=0.4","-c:a","libmp3lame","-b:a","128k","nature.mp3"),check=True)
+           si=Image.new("RGBA",(150,150),(0,0,0,0));ImageDraw.Draw(si).polygon([(75+(46 if i%2==0 else 20)*math.cos(math.radians(i*22.5)),75+(46 if i%2==0 else 20)*math.sin(math.radians(i*22.5)))for i in range(16)],fill=(212,175,55,210),outline=(255,235,150,255));si.save("star.png")
+           gal,ctx,items,clips=get_gal(),get_ctx(),get_it(),[];ft=ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf",22);fm=ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf",30);fr=ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",24)
+           tk="  ۞  سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ، سُبْحَانَ اللَّهِ الْعَظِيمِ  ۞  اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ  ۞  "+ctx["st"]+"  ۞  "
+           tw=int(ImageDraw.Draw(Image.new("RGBA",(10,10))).textbbox((0,0),tk,font=ft,direction="rtl")[2])+200;ti=Image.new("RGBA",(tw,46),(0,0,0,0));ImageDraw.Draw(ti).text((100,6),tk,font=ft,fill=(243,208,107,255),direction="rtl");ti.save("tk.png")
+           for i,it in enumerate(items):
+            ap=f"v_{i}.mp3"
+            try:await edge_tts.Communicate(it["ti"]+". "+it["b"]+" ... "+it["ben"],"ar-SA-HamedNeural",rate="-10%",pitch="-6Hz").save(ap)
+            except Exception:continue
+            ov=Image.new("RGBA",(1280,720),(0,0,0,0));d=ImageDraw.Draw(ov);d.rectangle((18,18,1262,702),outline=(212,175,55,255),width=4);d.rectangle((28,28,1252,92),fill=(5,33,24,215));d.rectangle((975,105,1240,565),fill=(6,38,28,200),outline=(212,175,55,255),width=2);d.rectangle((42,105,960,415),fill=(9,51,38,195),outline=(212,175,55,255),width=2);d.rectangle((240,95,760,140),fill=(212,175,55,245));d.rectangle((42,428,960,565),fill=(6,38,28,205),outline=(212,175,55,255),width=2);d.rectangle((28,580,1252,692),fill=(4,26,19,225))
+            rtl(d,ctx["st"]+"  |  "+ctx["hd"]+"  |  "+ctx["tp"],640,43,ft,(243,208,107,255));ci=ctx["prayers"][i%len(ctx["prayers"])];rtl(d,"مواقيت الصلاة: "+ci["city"],1107,115,ft,(243,208,107,255));yp=175
+            for sn,st in(("الفجر",ci["Fajr"]),("الظهر",ci["Dhuhr"]),("العصر",ci["Asr"]),("المغرب",ci["Maghrib"]),("العشاء",ci["Isha"])):d.rectangle((990,yp-5,1225,yp+45),fill=(10,54,40,180));rtl(d,sn+" : "+st,1107,yp+3,ft,(255,255,255,255));yp+=72
+            rtl(d,"✦ "+it["t"]+" : "+it["ti"]+" ✦",500,102,ft,(5,33,24,255));lns=textwrap.wrap(it["b"],width=46);yt=max(155,265-len(lns)*24)
