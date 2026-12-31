@@ -31,8 +31,47 @@ CITIES = [
     {"name": "القدس الشريف", "city": "Jerusalem", "country": "Palestine", "method": 3}
 ]
 
+# مخزون طوارئ محلي يعمل تلقائياً إذا تعطل Groq أو موقع الأحاديث أو انتهت الحصة
+BACKUP_ITEMS = [
+    {
+        "type": "حديث شريف",
+        "title": "الإخلاص أساس القبول",
+        "body": "عَنْ عُمَرَ بْنِ الْخَطَّابِ رَضِيَ اللَّهُ عَنْهُ قَالَ: سَمِعْتُ رَسُولَ اللَّهِ ﷺ يَقُولُ: إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى.",
+        "benefit": "النية الصالحة تحول العادات اليومية إلى عبادات يثاب عليها المسلم، فاجعل قصدك في كل عمل وجه الله تعالى."
+    },
+    {
+        "type": "حديث شريف",
+        "title": "أحب الأعمال إلى الله",
+        "body": "عَنْ عَائِشَةَ رَضِيَ اللَّهُ عَنْهَا أَنَّ النَّبِيَّ ﷺ قَالَ: أَحَبُّ الأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ.",
+        "benefit": "الاستمرار على ورد يومي يسير من القرآن والذكر والصدقة خير وأعظم بركة من الانقطاع بعد جهد كبير."
+    },
+    {
+        "type": "حديث شريف",
+        "title": "فضل الذكر والطمأنينة",
+        "body": "عَنْ أَبِي هُرَيْرَةَ رَضِيَ اللَّهُ عَنْهُ قَالَ: قَالَ النَّبِيُّ ﷺ: كَلِمَتَانِ خَفِيفَتَانِ عَلَى اللِّسَانِ، ثَقِيلَتَانِ فِي الْمِيزَانِ، حَبِيبَتَانِ إِلَى الرَّحْمَنِ: سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ.",
+        "benefit": "اغتنم أوقات فراغك وانتظارك بترديد هذه الكلمات اليسيرة التي تملأ ميزان حسناتك وتشرح صدرك."
+    },
+    {
+        "type": "حديث شريف",
+        "title": "الرفق ما كان في شيء إلا زانه",
+        "body": "عَنْ عَائِشَةَ رَضِيَ اللَّهُ عَنْهَا أَنَّ رَسُولَ اللَّهِ ﷺ قَالَ: إِنَّ اللَّهَ رَفِيقٌ يُحِبُّ الرِّفْقَ فِي الأَمْرِ كُلِّهِ.",
+        "benefit": "اللين وحسن التعامل مع الأهل والناس مفتاح القلوب وسبب في تيسير الأمور ونيل محبة الله."
+    },
+    {
+        "type": "أسماء الله الحسنى",
+        "title": "اسم الله اللطيف",
+        "body": "اللَّطِيفُ هُوَ الَّذِي يَرْفُقُ بِعِبَادِهِ وَيُوصِلُ إِلَيْهِمُ الْخَيْرَ مِنْ حَيْثُ لَا يَشْعُرُونَ، وَيَعْلَمُ دَقَائِقَ الْأُمُورِ وَخَفَايَاهَا.",
+        "benefit": "من أيقن بلطف الله اطمأن قلبه عند الشدائد، وعلم أن تدبير الله له خير من تدبيره لنفسه."
+    },
+    {
+        "type": "من السيرة النبوية",
+        "title": "رحمته ﷺ بالصغار",
+        "body": "كَانَ النَّبِيُّ ﷺ يُطِيلُ السُّجُودَ أَحْيَانًا إِذَا ارْتَحَلَ الْحَسَنُ أَوِ الْحُسَيْنُ عَلَى ظَهْرِهِ، كَرَاهِيَةَ أَنْ يُعَجِّلَهُ حَتَّى يَقْضِيَ حَاجَتَهُ.",
+        "benefit": "الرحمة بالأبناء ومراعاة مشاعرهم من أعظم سمات القدوة النبوية في بناء الأسرة السعيدة."
+    }
+]
+
 def get_islamic_context():
-    """جلب التاريخ الهجري ومواقيت الصلاة لـ 5 مدن عربية وتحديد الموسم الديني"""
     now = datetime.datetime.utcnow() + datetime.timedelta(hours=1)
     is_friday = (now.weekday() == 4)
     hour = now.hour
@@ -100,7 +139,6 @@ def get_islamic_context():
     }
 
 def generate_assets():
-    """توليد الصوت الهادئ + عناصر الزخرفة المتحركة (نجمة إسلامية وهلال وفانوس)"""
     if not os.path.exists("nature.mp3"):
         subprocess.run([
             "ffmpeg", "-y", "-f", "lavfi",
@@ -109,7 +147,6 @@ def generate_assets():
             "-c:a", "libmp3lame", "-b:a", "128k", "nature.mp3"
         ], check=True)
 
-    # رسم نجمة إسلامية ثمانية شفافة للدوران في الزوايا
     star_img = Image.new("RGBA", (140, 140), (0, 0, 0, 0))
     d = ImageDraw.Draw(star_img)
     cx, cy, r_out, r_in = 70, 70, 58, 26
@@ -122,7 +159,6 @@ def generate_assets():
     d.ellipse([cx-14, cy-14, cx+14, cy+14], fill=(11, 59, 45, 255), outline=(212, 175, 55, 255), width=2)
     star_img.save("islamic_star.png")
 
-    # رسم هلال ذهبي متوهج
     crescent = Image.new("RGBA", (140, 140), (0, 0, 0, 0))
     dc = ImageDraw.Draw(crescent)
     dc.ellipse([15, 15, 125, 125], fill=(243, 208, 107, 230))
@@ -138,7 +174,7 @@ def fetch_hadiths_data():
                     return json.loads(resp.read().decode("utf-8"))
             except Exception:
                 time.sleep(4)
-    raise RuntimeError("فشل تحميل ملف الأحاديث.")
+    return None
 
 def get_active_groq_model(client):
     try:
@@ -156,90 +192,36 @@ def get_active_groq_model(client):
     return "llama-3.1-8b-instant"
 
 def fetch_diverse_program(context):
-    """توليد برنامج تلفزيوني متنوع: أحاديث + سيرة نبوية + أسماء الله الحسنى + أسئلة دينية"""
-    data = fetch_hadiths_data()
-    short_hadiths = [h["text"] for h in data["hadiths"] if 80 < len(h["text"]) < 360]
-    selected = random.sample(short_hadiths, 5)
-    
-    client = Groq(api_key=GROQ_KEY)
-    active_model = get_active_groq_model(client)
-    
-    season_note = ""
-    if context["season"] == "ramadan":
-        season_note = "نحن في شهر رمضان المبارك، اجعل التأملات والفقرات مرتبطة بالصيام والقيام والقرآن."
-    elif context["season"] == "friday":
-        season_note = "اليوم هو يوم الجمعة المبارك، ركز على الصلاة على النبي ﷺ وفضائل الجمعة."
-    elif context["season"] == "hajj":
-        season_note = "نحن في عشر ذي الحجة المباركة، ركز على التكبير والأعمال الصالحة."
+    """جلب المحتوى مع التبديل التلقائي لمخزون الطوارئ المحلي إذا حدث أي عطل خارجي"""
+    try:
+        data = fetch_hadiths_data()
+        if not data:
+            print("تعذر الوصول لمصدر الأحاديث، تفعيل مخزون الطوارئ المحلي.")
+            return BACKUP_ITEMS
 
-    prompt = f"""
-    أنت معد قناة تلفزيونية إسلامية هادئة. {season_note}
-    لديك 5 أحاديث صحيحة من البخاري:
-    {json.dumps(selected, ensure_ascii=False)}
-    
-    المطلوب إنتاج 8 فقرات متنوعة ومشكّلة بالكامل:
-    - الفقرات 1 إلى 5: كل فقرة لحديث من القائمة (احذف سلسلة الإسناد الطويلة وابدأ باسم الصحابي، ثم اكتب تأملاً إيمانياً من سطرين).
-    - الفقرة 6: فقرة (من السيرة النبوية) تروي موقفاً مؤثراً من حياة النبي ﷺ وعبرته.
-    - الفقرة 7: فقرة (أسماء الله الحسنى) تشرح اسماً من أسماء الله الحسنى وأثره في حياة المؤمن.
-    - الفقرة 8: فقرة (سؤال وجواب ديني) تطرح سؤالاً دينياً هادفاً ثم الإجابة الصحيحة باختصار.
+        short_hadiths = [h["text"] for h in data["hadiths"] if 80 < len(h["text"]) < 360]
+        selected = random.sample(short_hadiths, 5)
+        
+        client = Groq(api_key=GROQ_KEY)
+        active_model = get_active_groq_model(client)
+        
+        season_note = ""
+        if context["season"] == "ramadan":
+            season_note = "نحن في شهر رمضان المبارك، اجعل التأملات والفقرات مرتبطة بالصيام والقيام والقرآن."
+        elif context["season"] == "friday":
+            season_note = "اليوم هو يوم الجمعة المبارك، ركز على الصلاة على النبي ﷺ وفضائل الجمعة."
+        elif context["season"] == "hajj":
+            season_note = "نحن في عشر ذي الحجة المباركة، ركز على التكبير والأعمال الصالحة."
 
-    التزم بالتنسيق التالي حرفياً لكل فقرة، وافصل بين كل فقرة والتي تليها بالرمز === :
-    النوع: [حديث شريف / السيرة النبوية / أسماء الله الحسنى / سؤال وجواب]
-    العنوان: [عنوان قصير من 4 كلمات]
-    المتن: [نص الحديث أو الموقف أو السؤال]
-    الفائدة: [التأمل الإيماني أو الإجابة في سطرين]
-    ===
-    """
-    
-    completion = client.chat.completions.create(
-        model=active_model,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.65,
-        max_tokens=4000
-    )
-    
-    raw_text = completion.choices[0].message.content or ""
-    raw_text = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.DOTALL).strip()
-    
-    items = []
-    for block in raw_text.split("==="):
-        block = block.strip()
-        if "المتن:" in block and "الفائدة:" in block:
-            seg_type = "حديث شريف"
-            title = "من هدي النبوة"
-            if "النوع:" in block:
-                seg_type = block.split("النوع:", 1)[1].split("\n")[0].strip()
-            if "العنوان:" in block:
-                title = block.split("العنوان:", 1)[1].split("\n")[0].strip()
-            body = block.split("المتن:", 1)[1].split("الفائدة:", 1)[0].strip()
-            benefit = block.split("الفائدة:", 1)[1].strip()
-            if body and benefit:
-                items.append({
-                    "type": seg_type,
-                    "title": title,
-                    "body": body,
-                    "benefit": benefit
-                })
-    if not items:
-        raise ValueError("فشل توليد فقرات البرنامج.")
-    return items
+        prompt = f"""
+        أنت معد قناة تلفزيونية إسلامية هادئة. {season_note}
+        لديك 5 أحاديث صحيحة من البخاري:
+        {json.dumps(selected, ensure_ascii=False)}
+        
+        المطلوب إنتاج 8 فقرات متنوعة ومشكّلة بالكامل:
+        - الفقرات 1 إلى 5: كل فقرة لحديث من القائمة (احذف سلسلة الإسناد الطويلة وابدأ باسم الصحابي، ثم اكتب تأملاً إيمانياً من سطرين).
+        - الفقرة 6: فقرة (من السيرة النبوية) تروي موقفاً مؤثراً من حياة النبي ﷺ وعبرته.
+        - الفقرة 7: فقرة (أسماء الله الحسنى) تشرح اسماً من أسماء الله الحسنى وأثره في حياة المؤمن.
+        - الفقرة 8: فقرة (سؤال وجواب ديني) تطرح سؤالاً دينياً هادفاً ثم الإجابة الصحيحة باختصار.
 
-def draw_rtl(draw, text, x_center, y, font, fill):
-    bbox = draw.textbbox((0, 0), text, font=font, direction="rtl")
-    w = bbox[2] - bbox[0]
-    draw.text((x_center - w / 2, y), text, font=font, fill=fill, direction="rtl")
-
-def create_tv_frame(item, index, context):
-    # خلفية خضراء زمردية ملكية
-    bg_color = "#093326" if context["season"] != "ramadan" else "#072B24"
-    img = Image.new("RGB", (1280, 720), color=bg_color)
-    draw = ImageDraw.Draw(img)
-    
-    # إطارات هندسية ذهبية
-    draw.rectangle([18, 18, 1262, 702], outline="#D4AF37", width=4)
-    draw.rectangle([28, 28, 1252, 692], outline="#1C6B53", width=2)
-    
-    # الشريط العلوي (الموسم + التاريخ الهجري + الفترة)
-    draw.rectangle([28, 28, 1252, 92], fill="#052118")
-    draw.line([(28, 92), (1252, 92)], fill="#D4AF37", width=2)
-
+        التزم بالتنسيق التالي حرفياً لكل فقرة، وافصل بين كل فقرة والتي تليها بالرمز === :
