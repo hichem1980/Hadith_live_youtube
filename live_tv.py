@@ -408,7 +408,7 @@ async def main():
             "-loop", "1", "-i", "ticker.png",
             "-filter_complex", filter_complex,
             "-map", "[vout]", "-map", "[aout]",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24", "-g", "48",
+            "-c:v", "libx264", "-b:v", "2000k", "-maxrate", "2000k", "-bufsize", "4000k", "-pix_fmt", "yuv420p", "-r", "24", "-g", "48",
             "-c:a", "aac", "-b:a", "128k",
             "-shortest", clip_path
         ]
