@@ -4,7 +4,24 @@ on:
   schedule:
     - cron: '0 */6 * * *'
 
+permissions:
+  contents: write
+
 jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    if: github.event.schedule == '0 0 * * 0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prevent 60-day inactivity disable
+        run: |
+          date > .keepalive
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .keepalive
+          git commit -m "Keepalive workflow active" || exit 0
+          git push
+
   stream:
     runs-on: ubuntu-latest
     steps:
