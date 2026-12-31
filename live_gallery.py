@@ -157,3 +157,4 @@ def create_glass_overlay(item, index, context):
     d.rectangle((18, 18, 1262, 702), outline=(212, 175, 55, 255), width=4)
     d.rectangle((28, 28, 1252, 92), fill=(5, 33, 24, 215))
     d.rectangle((975, 105, 1240, 565), fill=(6, 38, 28, 200), outline=(212, 175, 55, 255), width=2)
+asyncio.run(main())
